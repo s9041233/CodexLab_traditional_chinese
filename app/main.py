@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from .schemas import Task, TaskCreate, TaskStatus
 from .service import complete_task, create_task, get_task, list_tasks
@@ -11,6 +14,11 @@ app = FastAPI(
     description="A small task manager API used for Codex App lab exercises.",
     version="0.1.0",
 )
+
+
+@app.get("/", include_in_schema=False)
+def todo_page() -> FileResponse:
+    return FileResponse(Path(__file__).with_name("todo.html"), media_type="text/html")
 
 
 @app.get("/health")

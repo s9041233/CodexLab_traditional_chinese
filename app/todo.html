@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的待辦</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2ee;color:#172d26;font:16px/1.5 "Microsoft JhengHei",sans-serif}main{max-width:800px;margin:auto;padding:48px 20px}h1{font-size:clamp(36px,7vw,58px);margin:0}header p{margin:0 0 26px;color:#486258}.panel,li{background:white;border:1px solid #d4e0d8;border-radius:18px;padding:18px;margin-bottom:12px}form,.filters,li{display:flex;gap:12px;align-items:center;flex-wrap:wrap}input,select,button{font:inherit;padding:10px 13px;border:1px solid #9caf9f;border-radius:10px}input{min-width:0;flex:1 1 210px}button{background:#15563f;color:white;cursor:pointer}button:disabled{opacity:.65}ul{list-style:none;padding:0}li div{flex:1 1 220px;overflow-wrap:anywhere}li p{margin:4px 0;color:#486258}small{color:#486258}#message{min-height:24px}
+</style>
+<main>
+<header><h1>我的待辦</h1><p>記下要做的事，做完就標記完成。</p></header>
+<form class="panel" id="add">
+<input id="title" aria-label="任務名稱" placeholder="新增任務，例如：整理課堂筆記" required minlength="3" maxlength="80">
+<button>新增任務</button>
+</form>
+<div class="panel filters">
+<input type="search" id="search" aria-label="搜尋任務" placeholder="搜尋任務名稱或說明">
+<select id="status" aria-label="篩選狀態"><option value="">全部任務</option><option value="open">未完成</option><option value="done">已完成</option></select>
+</div>
+<div id="message" role="status"></div>
+<ul id="tasks" aria-label="任務清單"></ul>
+</main>
+<script>
+const add = document.querySelector('#add');
+const title = document.querySelector('#title');
+const search = document.querySelector('#search');
+const statusFilter = document.querySelector('#status');
+const message = document.querySelector('#message');
+const tasks = document.querySelector('#tasks');
+let revision = 0;
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
+function taskRow(task) {
+  const row = document.createElement('li');
+  const content = document.createElement('div');
+  const name = document.createElement('strong');
+  name.textContent = task.title;
+  content.append(name);
+  if (task.description) {
+    const description = document.createElement('p');
+    description.textContent = task.description;
+    content.append(description);
+  }
+  row.append(content);
+  if (task.status === 'done') {
+    const completed = document.createElement('small');
+    completed.textContent = task.completed_at
+      ? '已完成 · ' + new Date(task.completed_at).toLocaleString('zh-TW')
+      : '已完成';
+    row.append(completed);
+  } else {
+    const button = document.createElement('button');
+    button.textContent = '標記完成';
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await api('/tasks/' + task.id + '/complete', {method: 'POST'});
+        await load('已標記完成');
+      } catch {
+        message.textContent = '無法標記完成，請稍後再試。';
+        button.disabled = false;
+      }
+    };
+    row.append(button);
+  }
+  return row;
+}
+
+async function load(notice = '') {
+  const current = ++revision;
+  const query = new URLSearchParams();
+  if (search.value.trim()) query.set('q', search.value.trim());
+  if (statusFilter.value) query.set('status', statusFilter.value);
+  try {
+    const list = await api('/tasks?' + query);
+    if (current !== revision) return;
+    tasks.replaceChildren(...list.map(taskRow));
+    const count = list.length ? '顯示 ' + list.length + ' 筆任務' : '沒有符合條件的任務。';
+    message.textContent = notice ? notice + '。' + count : count;
+  } catch {
+    if (current === revision) message.textContent = '無法載入任務，請重新整理。';
+  }
+}
+
+add.onsubmit = async event => {
+  event.preventDefault();
+  const name = title.value.trim();
+  if (name.length < 3) {
+    message.textContent = '請輸入至少 3 個字的任務名稱。';
+    return;
+  }
+  const button = add.querySelector('button');
+  button.disabled = true;
+  try {
+    await api('/tasks', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: name})});
+    title.value = '';
+    search.value = '';
+    statusFilter.value = '';
+    await load('已新增任務');
+  } catch {
+    message.textContent = '無法新增任務，請稍後再試。';
+  } finally {
+    button.disabled = false;
+    title.focus();
+  }
+};
+search.oninput = () => load();
+statusFilter.onchange = () => load();
+load();
+</script>
